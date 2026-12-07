@@ -424,6 +424,16 @@ func TestStatusPingsTheAgent(t *testing.T) {
 	a.agent.AssertNothingRecorded(t, "command")
 }
 
+func TestStatusPingsAnAgentOnASocket(t *testing.T) {
+	agent := nightwatchtest.NewSocketAgent(t)
+	a := newApp(t, setup{env: agent.Env()})
+
+	a.Command("nightwatch:status").AssertSuccessful().AssertErrorOutputContains("The Nightwatch agent is running and accepting connections")
+	if payloads := agent.Payloads(); len(payloads) != 1 || payloads[0].Body != "PING" {
+		t.Fatalf("payloads = %v", payloads)
+	}
+}
+
 func TestStatusFailsWithoutAnAgent(t *testing.T) {
 	a := newApp(t, setup{env: map[string]string{"NIGHTWATCH_INGEST_URI": "127.0.0.1:1"}})
 

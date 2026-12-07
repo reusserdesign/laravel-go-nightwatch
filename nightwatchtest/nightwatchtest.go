@@ -22,6 +22,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -96,8 +98,36 @@ func NewAgent(t testing.TB) *Agent {
 	return a
 }
 
-// Address returns the host and port to set as NIGHTWATCH_INGEST_URI.
+// NewSocketAgent starts a fake agent on a Unix domain socket in a new
+// temporary directory, for testing an application configured with a
+// unix: NIGHTWATCH_INGEST_URI. It stops when the test ends.
+func NewSocketAgent(t testing.TB) *Agent {
+	t.Helper()
+	// Socket paths are limited to about 100 bytes, so keep the directory
+	// short rather than using t.TempDir.
+	dir, err := os.MkdirTemp("", "nw")
+	if err != nil {
+		t.Fatalf("nightwatchtest: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	ln, err := net.Listen("unix", filepath.Join(dir, "nightwatch.sock"))
+	if err != nil {
+		t.Fatalf("nightwatchtest: listen: %v", err)
+	}
+	a := &Agent{ln: ln, changed: make(chan struct{})}
+	go a.accept()
+	t.Cleanup(func() { ln.Close() })
+
+	return a
+}
+
+// Address returns the value to set as NIGHTWATCH_INGEST_URI: the host and
+// port, or unix:// and the socket's path.
 func (a *Agent) Address() string {
+	if a.ln.Addr().Network() == "unix" {
+		return "unix://" + a.ln.Addr().String()
+	}
+
 	return a.ln.Addr().String()
 }
 
