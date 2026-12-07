@@ -18,11 +18,20 @@ Packages: []laravel.Package{
 },
 ```
 
-Set `NIGHTWATCH_TOKEN` and run the agent beside the application. The application sends its records to the agent over a local TCP connection after each request, command, job attempt, and scheduled task; the agent buffers them and posts them to Nightwatch.
+Set `NIGHTWATCH_TOKEN` and run the agent beside the application. The application sends its records to the agent over a local TCP connection or Unix domain socket after each request, command, job attempt, and scheduled task; the agent buffers them and posts them to Nightwatch.
 
 ```shell
 laravel nightwatch:agent
 ```
+
+To use a Unix domain socket instead of a port, such as when several applications share a machine, point `NIGHTWATCH_INGEST_URI` at a socket. The application and the agent both read it, so the agent listens where the application sends:
+
+```ini
+NIGHTWATCH_INGEST_URI=unix:storage/nightwatch.sock
+NIGHTWATCH_INGEST_SOCKET_MODE=660
+```
+
+A relative path is found from the application's base path; write an absolute one as `unix:///run/nightwatch/app.sock`. The agent removes a socket left behind by an agent that stopped without cleaning up, refuses to replace anything that isn't a socket or a socket another agent is listening on, and removes its socket when it stops. Socket paths are limited to about 100 bytes.
 
 User records carry the user's `ID`, and its `Name` and `Email` fields as name and username. Change them with `WithUserDetails`, as `Nightwatch::user()` does. A request whose user is only known from its session loads the user with `auth.ModelUsers` (or the `auth.Users` given to `WithUsers`), once every five minutes per user:
 
@@ -50,7 +59,8 @@ nightwatch.New[models.User]().WithUserDetails(func(ctx context.Context, u *model
 | `NIGHTWATCH_SCHEDULED_TASK_SAMPLE_RATE` | `1.0` | |
 | `NIGHTWATCH_IGNORE_CACHE_EVENTS`, `_MAIL`, `_NOTIFICATIONS`, `_OUTGOING_REQUESTS`, `_QUERIES` | `false` | |
 | `NIGHTWATCH_LOG_LEVEL` | `LOG_LEVEL`'s level | Lowest level of log records sent |
-| `NIGHTWATCH_INGEST_URI` | `127.0.0.1:2407` | Where the agent listens |
+| `NIGHTWATCH_INGEST_URI` | `127.0.0.1:2407` | Where the agent listens: a host and port, or a socket as `unix:path` |
+| `NIGHTWATCH_INGEST_SOCKET_MODE` | the process's default | The socket file's permissions in octal, such as `660` |
 | `NIGHTWATCH_INGEST_TIMEOUT`, `NIGHTWATCH_INGEST_CONNECTION_TIMEOUT` | `0.5` | Seconds |
 | `NIGHTWATCH_INGEST_EVENT_BUFFER` | `500` | Records an execution buffers before sending early |
 | `NIGHTWATCH_BASE_URL` | `https://nightwatch.laravel.com` | For the agent and `nightwatch:deploy` |
@@ -93,7 +103,7 @@ Laravel's hidden context becomes `log.WithHidden`: a request's trace ID (`nightw
 | `nightwatch:status` | Pings the agent; exits 1 when it doesn't answer or Nightwatch is disabled |
 | `nightwatch:deploy [deploy]` | Sends a deploy to Nightwatch: `--ref`, `--name`, `--url`, `--timestamp` |
 
-The agent speaks laravel/nightwatch's protocol: payloads framed as `<length>:v1:<token hash>:<json>` and answered with `2:OK`, the token hash being the first seven characters of the token's xxh128; `POST /api/agent-auth` with the token for a short-lived ingest token; records posted gzipped as `{"records":[...]}` when the buffer reaches 6 MB or ten seconds after the first record, at most five requests at once; over-quota answers pause ingestion until the next successful authentication. The agent package also runs on its own (`agent.Run`).
+The agent speaks laravel/nightwatch's protocol, over TCP or a Unix domain socket: payloads framed as `<length>:v1:<token hash>:<json>` and answered with `2:OK`, the token hash being the first seven characters of the token's xxh128; `POST /api/agent-auth` with the token for a short-lived ingest token; records posted gzipped as `{"records":[...]}` when the buffer reaches 6 MB or ten seconds after the first record, at most five requests at once; over-quota answers pause ingestion until the next successful authentication. The agent package also runs on its own (`agent.Run`).
 
 ## How records are captured
 
@@ -126,10 +136,11 @@ Laravel writes those lines at the debug level, so the package's log handler repo
 - `Sample` returns a context, since Go contexts are immutable: pass it on so the jobs dispatched after follow the new decision.
 - The agent doesn't watch a `signature.txt` to restart after deploys, since it's compiled into the binary; a deploy restarts it, and an application sending a new payload version still stops it.
 - Livewire, Octane, and Vapor hooks have no counterpart.
+- The agent can also listen on a Unix domain socket (`unix:` in `NIGHTWATCH_INGEST_URI`), which laravel/nightwatch's agent can't.
 
 ## Testing
 
-`nightwatchtest.NewAgent` fakes the local agent and keeps the records it receives; `nightwatchtest.NewIngest` fakes Nightwatch's API for the agent and `nightwatch:deploy`:
+`nightwatchtest.NewAgent` fakes the local agent and keeps the records it receives (`NewSocketAgent` listens on a socket instead); `nightwatchtest.NewIngest` fakes Nightwatch's API for the agent and `nightwatch:deploy`:
 
 ```go
 agent := nightwatchtest.NewAgent(t)
