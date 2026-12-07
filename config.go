@@ -2,6 +2,7 @@ package nightwatch
 
 import (
 	"cmp"
+	"io/fs"
 	"log/slog"
 	"os"
 	"strconv"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"go.laravel.com/config"
+
+	"github.com/reusserdesign/laravel-go-nightwatch/internal/address"
 )
 
 // Config is the package's settings, read from the environment variables
@@ -96,9 +99,15 @@ type Filtering struct {
 
 // Ingest is how the application reaches the local agent.
 type Ingest struct {
-	// URI is the agent's host and port: NIGHTWATCH_INGEST_URI,
-	// 127.0.0.1:2407 unless set.
+	// URI is where the agent listens: NIGHTWATCH_INGEST_URI, 127.0.0.1:2407
+	// unless set. A host and port, or a Unix domain socket written as
+	// unix:///path/to/nightwatch.sock or, relative to the application's
+	// base path, unix:storage/nightwatch.sock.
 	URI string
+	// SocketMode is the permissions the agent gives a socket file:
+	// NIGHTWATCH_INGEST_SOCKET_MODE in octal, such as 660. Unset, the
+	// socket gets the process's default permissions.
+	SocketMode fs.FileMode
 	// Timeout limits waiting for the agent's answer:
 	// NIGHTWATCH_INGEST_TIMEOUT in seconds, 0.5 unless set.
 	Timeout time.Duration
@@ -155,6 +164,7 @@ func configFromEnv(env *config.Env, app *config.Config) Config {
 		},
 		Ingest: Ingest{
 			URI:               env.String("NIGHTWATCH_INGEST_URI", "127.0.0.1:2407"),
+			SocketMode:        env.Value("NIGHTWATCH_INGEST_SOCKET_MODE", fs.FileMode(0), address.ParseMode),
 			Timeout:           env.Value("NIGHTWATCH_INGEST_TIMEOUT", 500*time.Millisecond, parseSeconds),
 			ConnectionTimeout: env.Value("NIGHTWATCH_INGEST_CONNECTION_TIMEOUT", 500*time.Millisecond, parseSeconds),
 			EventBuffer:       env.Int("NIGHTWATCH_INGEST_EVENT_BUFFER", 500),

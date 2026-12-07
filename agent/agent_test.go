@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -325,5 +327,67 @@ func TestParseLogLevel(t *testing.T) {
 		if got := agent.ParseLogLevel(value); got != want {
 			t.Errorf("ParseLogLevel(%q) = %v, want %v", value, got, want)
 		}
+	}
+}
+
+// A relative socket path is found from BasePath, the socket gets
+// SocketMode, and it is removed when the agent stops.
+func TestTheAgentListensOnARelativeSocket(t *testing.T) {
+	base, err := os.MkdirTemp("/tmp", "nw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	path := filepath.Join(base, "nightwatch.sock")
+
+	ingest := nightwatchtest.NewIngest(t)
+	out := &lines{}
+	listening := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- agent.Run(ctx, agent.Config{
+			Token: token, BaseURL: ingest.URL, ListenOn: "unix:nightwatch.sock", BasePath: base,
+			SocketMode: 0o660, Version: "1.30.7", Stdout: out, Stderr: io.Discard,
+			OnListening: func(net.Addr) { close(listening) },
+		})
+	}()
+	select {
+	case <-listening:
+	case err := <-done:
+		t.Fatalf("the agent stopped: %v", err)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o660 {
+		t.Errorf("mode = %v, want 0660", info.Mode().Perm())
+	}
+	if !strings.Contains(out.String(), "Listening on ["+path+"]") {
+		t.Errorf("output = %q", out.String())
+	}
+
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write(wire.Frame(hashing.TokenHash(token), wire.Ping)); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	answer, _ := io.ReadAll(conn)
+	conn.Close()
+	if string(answer) != wire.Ack {
+		t.Errorf("answer = %q", answer)
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the socket is left behind: %v", err)
 	}
 }

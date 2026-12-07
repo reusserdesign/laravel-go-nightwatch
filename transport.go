@@ -11,9 +11,11 @@ import (
 	"github.com/reusserdesign/laravel-go-nightwatch/internal/wire"
 )
 
-// transport sends records to the local agent over TCP, one connection per
-// payload, and waits for its 2:OK, as laravel/nightwatch's Ingest does.
+// transport sends records to the local agent over TCP or a Unix domain
+// socket, one connection per payload, and waits for its 2:OK, as
+// laravel/nightwatch's Ingest does.
 type transport struct {
+	network           string
 	address           string
 	connectionTimeout time.Duration
 	timeout           time.Duration
@@ -36,7 +38,7 @@ func (t *transport) ping() error {
 }
 
 func (t *transport) transmit(body string) error {
-	conn, err := net.DialTimeout("tcp", t.address, t.connectionTimeout)
+	conn, err := net.DialTimeout(t.network, t.address, t.connectionTimeout)
 	if err != nil {
 		return fmt.Errorf("Failed connecting to the agent: %w", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/log"
 	"go.laravel.com/web"
 
+	"github.com/reusserdesign/laravel-go-nightwatch/internal/address"
 	"github.com/reusserdesign/laravel-go-nightwatch/internal/hashing"
 )
 
@@ -68,8 +69,13 @@ func newCore(cfg Config, root string) *Core {
 		jobs:          map[string]*execution{},
 		finishedTasks: map[string]bool{},
 	}
+	network, addr, err := address.Parse(cfg.Ingest.URI, c.root)
+	if err != nil {
+		network, addr = "tcp", cfg.Ingest.URI
+	}
 	c.transport = &transport{
-		address:           cfg.Ingest.URI,
+		network:           network,
+		address:           addr,
 		connectionTimeout: cfg.Ingest.ConnectionTimeout,
 		timeout:           cfg.Ingest.Timeout,
 		tokenHash:         c.tokenHash,

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reusserdesign/laravel-go-nightwatch/internal/address"
 	"github.com/reusserdesign/laravel-go-nightwatch/internal/hashing"
 	"github.com/reusserdesign/laravel-go-nightwatch/internal/wire"
 )
@@ -35,8 +37,15 @@ type Config struct {
 	// set.
 	BaseURL string
 	// ListenOn is the address to listen on, NIGHTWATCH_INGEST_URI or
-	// 127.0.0.1:2407.
+	// 127.0.0.1:2407: a host and port, or a Unix domain socket written as
+	// unix:///path/to/nightwatch.sock or unix:relative/path.sock.
 	ListenOn string
+	// BasePath is where a relative socket path is found, the working
+	// directory unless set.
+	BasePath string
+	// SocketMode, when set, is the permissions of the socket file, such as
+	// 0o660 to let only the owner and its group send records.
+	SocketMode fs.FileMode
 	// Listener, when set, is used instead of listening on ListenOn.
 	Listener net.Listener
 	// AuthConnectionTimeout and AuthTimeout limit authenticating: 5 and 10
@@ -121,15 +130,18 @@ func Run(ctx context.Context, cfg Config) error {
 
 	ln := cfg.Listener
 	if ln == nil {
-		var err error
-		if ln, err = net.Listen("tcp", cfg.ListenOn); err != nil {
+		network, addr, err := address.Parse(cfg.ListenOn, cfg.BasePath)
+		if err == nil {
+			ln, err = address.Listen(network, addr, cfg.SocketMode)
+		}
+		if err != nil {
 			log.error("Server error: " + err.Error())
 
 			return err
 		}
 	}
 	listenOn := cmp.Or(cfg.ListenOn, ln.Addr().String())
-	if cfg.Listener != nil {
+	if cfg.Listener != nil || ln.Addr().Network() == "unix" {
 		listenOn = ln.Addr().String()
 	}
 	log.info(fmt.Sprintf("Nightwatch agent initiated: Listening on [%s]; Version [%s]", listenOn, cfg.Version))

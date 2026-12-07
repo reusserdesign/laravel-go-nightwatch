@@ -65,6 +65,8 @@ func (a *AgentCommand) Run(ctx context.Context, c *console.Console) error {
 		Token:                   cfg.Token,
 		BaseURL:                 cfg.BaseURL,
 		ListenOn:                cmp.Or(a.listenOn, cfg.Ingest.URI),
+		BasePath:                a.core.root,
+		SocketMode:              cfg.Ingest.SocketMode,
 		AuthConnectionTimeout:   seconds(a.authConnectionTimeout),
 		AuthTimeout:             seconds(a.authTimeout),
 		IngestConnectionTimeout: seconds(a.ingestConnectionTimeout),

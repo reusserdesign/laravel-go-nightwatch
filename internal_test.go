@@ -81,6 +81,29 @@ func TestConfigReadsTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestConfigReadsTheSocketMode(t *testing.T) {
+	env := config.NewEnv(map[string]string{
+		"NIGHTWATCH_INGEST_URI":         "unix:storage/nightwatch.sock",
+		"NIGHTWATCH_INGEST_SOCKET_MODE": "0660",
+	})
+	cfg := configFromEnv(env, nil)
+	if cfg.Ingest.URI != "unix:storage/nightwatch.sock" || cfg.Ingest.SocketMode != 0o660 || env.Err() != nil {
+		t.Errorf("ingest = %+v, err = %v", cfg.Ingest, env.Err())
+	}
+
+	env = config.NewEnv(map[string]string{"NIGHTWATCH_INGEST_SOCKET_MODE": "rw-rw----"})
+	if configFromEnv(env, nil); env.Err() == nil || !strings.Contains(env.Err().Error(), "NIGHTWATCH_INGEST_SOCKET_MODE") {
+		t.Errorf("err = %v", env.Err())
+	}
+}
+
+func TestARelativeSocketIsFoundFromTheBasePath(t *testing.T) {
+	c := newCore(Config{Ingest: Ingest{URI: "unix:storage/nightwatch.sock"}}, "/srv/app/")
+	if c.transport.network != "unix" || c.transport.address != "/srv/app/storage/nightwatch.sock" {
+		t.Errorf("transport = %s %s", c.transport.network, c.transport.address)
+	}
+}
+
 func TestPSRLevels(t *testing.T) {
 	for level, want := range map[slog.Level]string{
 		slog.LevelDebug: "debug", slog.LevelInfo: "info", slog.LevelWarn: "warning", slog.LevelError: "error",
