@@ -29,7 +29,7 @@ import (
 
 // Nightwatch is the package, for the application's user type U, whose ID,
 // name, and email the user records carry.
-type Nightwatch[U any] struct {
+type Nightwatch[U auth.Authenticatable] struct {
 	configure []func(cfg *Config)
 	users     auth.Users[U]
 	details   func(ctx context.Context, user *U) UserDetails
@@ -37,7 +37,7 @@ type Nightwatch[U any] struct {
 
 // New returns the package. Each configure function changes the settings
 // read from the environment.
-func New[U any](configure ...func(cfg *Config)) *Nightwatch[U] {
+func New[U auth.Authenticatable](configure ...func(cfg *Config)) *Nightwatch[U] {
 	return &Nightwatch[U]{configure: configure, users: auth.ModelUsers[U]{}}
 }
 
@@ -114,7 +114,7 @@ func (n *Nightwatch[U]) userOf(ctx context.Context) (string, *UserDetails) {
 
 // authenticated returns the user authenticated in ctx, or nil when ctx's
 // guard authenticates another type.
-func authenticated[U any](ctx context.Context) (user *U) {
+func authenticated[U auth.Authenticatable](ctx context.Context) (user *U) {
 	defer func() {
 		if recover() != nil {
 			user = nil

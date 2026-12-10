@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/zeebo/xxh3 v1.1.0
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 	go.opentelemetry.io/otel/trace v1.47.0
 )
 

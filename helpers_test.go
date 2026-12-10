@@ -3,6 +3,7 @@ package nightwatch_test
 import (
 	"log/slog"
 	"maps"
+	"strconv"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -21,6 +22,18 @@ type User struct {
 	ID    int64
 	Name  string
 	Email string
+}
+
+func (u User) AuthIdentifier() string {
+	return strconv.FormatInt(u.ID, 10)
+}
+
+func (u User) AuthPassword() string {
+	return ""
+}
+
+func (u User) AuthRememberToken() string {
+	return ""
 }
 
 // loggerPackage hands tests the application's logger, as Laravel installs
