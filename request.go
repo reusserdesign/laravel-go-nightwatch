@@ -51,7 +51,7 @@ func (m requests) Handle(r *web.Request, next web.Next) *web.Response {
 
 	res := next(inner)
 	e.enter(stageSending, time.Now())
-	r.OnFinish(func() {
+	r.AfterResponse(func() {
 		c.finishRequest(inner, e, res, body)
 
 		c.mu.Lock()
